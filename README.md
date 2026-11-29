@@ -88,8 +88,6 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
   `practice.js` を開いているか確認してください（`tutor.txt` はただのテキストなので整形できません）。
 - **日本語入力中にキーが効きにくい**
   英字を入力するときは「英数」モードに切り替えてください。
-- **それでも解決しない / 教材の誤りを見つけた**
-  [Issue](https://github.com/ikuy1203/vscode-tutor/issues/new/choose) で教えてください（VS Code のバージョンとキーボード配列を書いてもらえると助かります）。
 
 ## アンインストール
 
@@ -115,9 +113,8 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 │   └── .vscode/settings.json # 練習用の設定（自動保存・自動整形オフなど）
 ├── work/                     # 作業用コピー（自動で作られる・git の管理対象外）
 ├── test/smoke.sh             # 起動スクリプトのテスト（VS Code は起動しない）
-├── .github/                  # CI（GitHub Actions）と Issue テンプレート
-├── vscode-tutor.code-workspace  # 教材を編集するときに開くワークスペース
-└── LICENSE
+├── .github/                  # CI（GitHub Actions）
+└── vscode-tutor.code-workspace  # 教材を編集するときに開くワークスペース
 ```
 
 ## 教材・スクリプトを編集する人へ
@@ -125,11 +122,7 @@ echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
 - 教材の編集は `tutor/` の中で行います（`work/` は起動のたびに消えます）。
 - `vscode-tutor.code-workspace` を開いて編集してください。保存時の自動整形がオフになっているので、練習用テキストのレイアウトが崩れません。
 - `⌘D` を使う練習では、**何も選択していない状態から始めると単語全体が一致するものだけが選ばれる**点に注意してください。問題文に書いた個数と、実際に選ばれる個数が合っているか確認しましょう。
-- `bin/vscode-tutor` を変更したら `test/smoke.sh` を実行してください（VS Code は起動しません）。push と Pull Request では、GitHub Actions が ShellCheck とこのテストを実行します。
-
-## ライセンス
-
-[MIT License](LICENSE)
+- `bin/vscode-tutor` を変更したら `test/smoke.sh` を実行してください（VS Code は起動しません）。push 時には、GitHub Actions が ShellCheck とこのテストを実行します。
 
 ## 免責事項
 
