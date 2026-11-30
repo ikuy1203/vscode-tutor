@@ -19,6 +19,7 @@ mkdir "$root"
 cp -R "$repo/bin" "$repo/tutor" "$root/"
 launcher="$root/bin/vscode-tutor"
 work="$root/work"
+work_marker="$work/.vscode/.vscode-tutor-work"
 
 # 偽の code CLI: --list-extensions には FAKE_EXTENSIONS_FILE の中身を返し、それ以外は引数を1行ずつ記録する。
 # exec cat にしているのは、読み手が先に閉じたときに本物の CLI と同様に SIGPIPE で失敗させるため。
@@ -67,7 +68,11 @@ args_are() {
 }
 
 work_is_fresh() {
-  diff -r "$root/tutor" "$work" >/dev/null
+  [ -d "$work" ] && [ ! -L "$work" ] &&
+    [ -d "$work/.vscode" ] && [ ! -L "$work/.vscode" ] &&
+    [ -f "$work_marker" ] && [ ! -L "$work_marker" ] && [ -s "$work_marker" ] &&
+    [ -z "$(find "$root" -maxdepth 1 -name '.vscode-tutor-work.*')" ] &&
+    diff -r -x ".vscode-tutor-work" "$root/tutor" "$work" >/dev/null
 }
 
 # --- オプション -------------------------------------------------------------
@@ -186,6 +191,191 @@ if [ "$status" -eq 1 ] && contains "$out" "教材が見つかりません" && [ 
   pass "教材が無ければ、work/ を消さずにエラーになる"
 else
   fail "教材が無ければ、work/ を消さずにエラーになる"
+fi
+
+# --- 未管理の work/ の保護 ---------------------------------------------------
+
+rm -rf "$work"
+mkdir -p "$work"
+printf 'important\n' >"$work/notes.txt"
+run "$launcher"
+if [ "$status" -eq 1 ] &&
+  contains "$out" "確認できませんでした" &&
+  contains "$out" "mv '$work' <退避先パス>" &&
+  ! contains "$out" "注意: 前回の VS Code Tutor ウィンドウ" &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -f "$work/notes.txt" ] &&
+  [ "$(cat "$work/notes.txt")" = "important" ] &&
+  [ ! -e "$work/tutor.txt" ] &&
+  [ ! -e "$work_marker" ]; then
+  pass "既存の work/notes.txt は削除・変更されず退避案内付きで終了する"
+else
+  fail "既存の work/notes.txt は削除・変更されず退避案内付きで終了する"
+fi
+
+run "$launcher" --clean
+if [ "$status" -eq 1 ] &&
+  contains "$out" "確認できませんでした" &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ "$(cat "$work/notes.txt")" = "important" ]; then
+  pass "--clean 付きでも未管理の work/ は削除せずに終了する"
+else
+  fail "--clean 付きでも未管理の work/ は削除せずに終了する"
+fi
+
+# 退避したあとなら新規作成でき、再実行でリセットされる
+mv "$work" "$tmp/work.backup"
+run "$launcher"
+if [ "$status" -eq 0 ] && work_is_fresh && [ "$(cat "$tmp/work.backup/notes.txt")" = "important" ]; then
+  pass "未管理の work/ を退避したあとは作業コピーを作成できる"
+else
+  fail "未管理の work/ を退避したあとは作業コピーを作成できる"
+fi
+
+echo "dirty" >>"$work/tutor.txt"
+printf 'temporary\n' >"$work/notes.txt"
+run "$launcher"
+if [ "$status" -eq 0 ] &&
+  work_is_fresh &&
+  [ ! -e "$work/notes.txt" ] &&
+  contains "$out" "注意: 前回の VS Code Tutor ウィンドウ"; then
+  pass "管理下の作業コピーは従来どおり再実行でリセットされる"
+else
+  fail "管理下の作業コピーは従来どおり再実行でリセットされる"
+fi
+
+# 旧版が作成したマーカーなしの作業コピーも自動削除しない
+rm -rf "$work"
+cp -R "$root/tutor" "$work"
+echo "legacy edit" >>"$work/tutor.txt"
+run "$launcher"
+if [ "$status" -eq 1 ] &&
+  contains "$out" "確認できませんでした" &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  contains "$(cat "$work/tutor.txt")" "legacy edit" &&
+  [ ! -e "$work_marker" ]; then
+  pass "旧版相当のマーカーなし work/ は自動削除せず保持する"
+else
+  fail "旧版相当のマーカーなし work/ は自動削除せず保持する"
+fi
+
+# work が通常ファイルの場合も上書き・削除しない
+rm -rf "$work"
+printf 'plain file\n' >"$work"
+run "$launcher"
+if [ "$status" -eq 1 ] &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -f "$work" ] &&
+  [ ! -L "$work" ] &&
+  [ "$(cat "$work")" = "plain file" ]; then
+  pass "通常ファイルの work は削除せずにエラー終了する"
+else
+  fail "通常ファイルの work は削除せずにエラー終了する"
+fi
+
+# work がシンボリックリンクの場合（リンク先にマーカーがあっても）拒否する
+rm -rf "$work"
+mkdir -p "$tmp/real-work/.vscode"
+printf 'Created by bin/vscode-tutor.\n' >"$tmp/real-work/.vscode/.vscode-tutor-work"
+printf 'keep\n' >"$tmp/real-work/keep.txt"
+ln -s "$tmp/real-work" "$work"
+run "$launcher"
+if [ "$status" -eq 1 ] &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -L "$work" ] &&
+  [ "$(cat "$tmp/real-work/keep.txt")" = "keep" ]; then
+  pass "シンボリックリンクの work はリンク先にマーカーがあっても削除しない"
+else
+  fail "シンボリックリンクの work はリンク先にマーカーがあっても削除しない"
+fi
+
+# work/.vscode がシンボリックリンクの場合も拒否する
+rm -rf "$work"
+mkdir -p "$work"
+printf 'keep\n' >"$work/notes.txt"
+ln -s "$tmp/real-work/.vscode" "$work/.vscode"
+run "$launcher"
+if [ "$status" -eq 1 ] &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -L "$work/.vscode" ] &&
+  [ "$(cat "$work/notes.txt")" = "keep" ]; then
+  pass "work/.vscode がシンボリックリンクの場合は削除しない"
+else
+  fail "work/.vscode がシンボリックリンクの場合は削除しない"
+fi
+
+# マーカーファイル自体がシンボリックリンクの場合も拒否する
+rm -rf "$work"
+mkdir -p "$work/.vscode"
+printf 'keep\n' >"$work/notes.txt"
+ln -s "$tmp/real-work/.vscode/.vscode-tutor-work" "$work_marker"
+run "$launcher"
+if [ "$status" -eq 1 ] &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -L "$work_marker" ] &&
+  [ "$(cat "$work/notes.txt")" = "keep" ]; then
+  pass "マーカーファイルがシンボリックリンクの場合は削除しない"
+else
+  fail "マーカーファイルがシンボリックリンクの場合は削除しない"
+fi
+
+# リンク切れのシンボリックリンクも削除しない
+rm -rf "$work"
+ln -s "$tmp/missing-target" "$work"
+run "$launcher"
+if [ "$status" -eq 1 ] && [ ! -e "$FAKE_ARGS_LOG" ] && [ -L "$work" ]; then
+  pass "リンク切れシンボリックリンクの work も削除せずにエラー終了する"
+else
+  fail "リンク切れシンボリックリンクの work も削除せずにエラー終了する"
+fi
+
+# パスに空白・$・シングルクォートが含まれていても安全にクォートされた案内を出す
+odd_root="$tmp/odd's \$dir"
+mkdir -p "$odd_root/work"
+cp -R "$repo/bin" "$repo/tutor" "$odd_root/"
+printf 'keep\n' >"$odd_root/work/notes.txt"
+expected_quoted_work="'$tmp/odd'\''s \$dir/work'"
+run "$odd_root/bin/vscode-tutor"
+if [ "$status" -eq 1 ] &&
+  contains "$out" "mv $expected_quoted_work <退避先パス>" &&
+  [ "$(cat "$odd_root/work/notes.txt")" = "keep" ]; then
+  pass "特殊文字を含むパスでも安全にクォートされた退避案内を出す"
+else
+  fail "特殊文字を含むパスでも安全にクォートされた退避案内を出す"
+fi
+
+# コピー処理が失敗しても一時ディレクトリやマーカーなしの work/ を残さない
+failing_cp_bin="$tmp/failing-cp-bin"
+mkdir "$failing_cp_bin"
+cat >"$failing_cp_bin/cp" <<'EOF'
+#!/usr/bin/env bash
+echo "simulated cp failure" >&2
+exit 1
+EOF
+chmod +x "$failing_cp_bin/cp"
+
+rm -rf "$work"
+run env PATH="$failing_cp_bin:$PATH" "$launcher"
+if [ "$status" -ne 0 ] &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ ! -e "$work" ] &&
+  [ -z "$(find "$root" -maxdepth 1 -name '.vscode-tutor-work.*')" ]; then
+  pass "初回コピー失敗時は一時ディレクトリもマーカーなし work/ も残さない"
+else
+  fail "初回コピー失敗時は一時ディレクトリもマーカーなし work/ も残さない"
+fi
+
+run "$launcher"
+printf 'keep on failure\n' >"$work/memo.txt"
+run env PATH="$failing_cp_bin:$PATH" "$launcher"
+if [ "$status" -ne 0 ] &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -f "$work_marker" ] &&
+  [ "$(cat "$work/memo.txt")" = "keep on failure" ] &&
+  [ -z "$(find "$root" -maxdepth 1 -name '.vscode-tutor-work.*')" ]; then
+  pass "管理下 work/ の再コピー失敗時は既存 work/ を保持し一時ディレクトリを残さない"
+else
+  fail "管理下 work/ の再コピー失敗時は既存 work/ を保持し一時ディレクトリを残さない"
 fi
 
 # ---------------------------------------------------------------------------

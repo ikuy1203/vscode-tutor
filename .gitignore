@@ -1,4 +1,5 @@
-# bin/vscode-tutor が作る作業用コピー
+# bin/vscode-tutor が作る作業用コピーおよび一時ディレクトリ
 /work/
+/.vscode-tutor-work.*/
 
 .DS_Store
