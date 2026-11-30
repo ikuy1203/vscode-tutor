@@ -182,16 +182,74 @@ else
   fail "シンボリックリンク経由でも本体の場所を解決する"
 fi
 
+# --- 必須教材の欠落チェック -------------------------------------------------
+
 broken="$tmp/broken"
 mkdir -p "$broken/bin" "$broken/work"
 cp "$launcher" "$broken/bin/"
 touch "$broken/work/keep.txt"
 run "$broken/bin/vscode-tutor"
-if [ "$status" -eq 1 ] && contains "$out" "教材が見つかりません" && [ -f "$broken/work/keep.txt" ]; then
-  pass "教材が無ければ、work/ を消さずにエラーになる"
+if [ "$status" -eq 1 ] &&
+  contains "$out" "教材が見つかりません: $broken/tutor/tutor.txt" &&
+  contains "$out" "教材が見つかりません: $broken/tutor/practice.js" &&
+  contains "$out" "教材が見つかりません: $broken/tutor/.vscode/settings.json" &&
+  [ ! -e "$FAKE_ARGS_LOG" ] &&
+  [ -f "$broken/work/keep.txt" ] &&
+  [ -z "$(find "$broken" -maxdepth 1 -name '.vscode-tutor-work.*')" ]; then
+  pass "教材が無ければ、work/ を消さずにすべての不足パスを出してエラーになる"
 else
-  fail "教材が無ければ、work/ を消さずにエラーになる"
+  fail "教材が無ければ、work/ を消さずにすべての不足パスを出してエラーになる"
 fi
+
+case_idx=0
+for missing_rel in tutor.txt practice.js .vscode/settings.json; do
+  case_idx=$((case_idx + 1))
+
+  # work/ が存在しない状態での単独欠落
+  case_root="$tmp/missing-fresh-$case_idx"
+  mkdir "$case_root"
+  cp -R "$repo/bin" "$repo/tutor" "$case_root/"
+  rm -f "$case_root/tutor/$missing_rel"
+
+  run "$case_root/bin/vscode-tutor"
+  if [ "$status" -eq 1 ] &&
+    [ "$out" = "教材が見つかりません: $case_root/tutor/$missing_rel" ] &&
+    [ ! -e "$FAKE_ARGS_LOG" ] &&
+    [ ! -e "$case_root/work" ] &&
+    [ -z "$(find "$case_root" -maxdepth 1 -name '.vscode-tutor-work.*')" ]; then
+    pass "work/ 未作成時に tutor/$missing_rel が欠けていれば work/ を作らず終了する"
+  else
+    fail "work/ 未作成時に tutor/$missing_rel が欠けていれば work/ を作らず終了する"
+  fi
+
+  # 既存の管理下 work/ がある状態での単独欠落
+  case_root="$tmp/missing-existing-$case_idx"
+  mkdir "$case_root"
+  cp -R "$repo/bin" "$repo/tutor" "$case_root/"
+  run "$case_root/bin/vscode-tutor"
+  if [ "$status" -ne 0 ]; then
+    fail "事前準備（tutor/$missing_rel 欠落テスト用の work/ 作成）"
+    continue
+  fi
+  printf 'keep edit\n' >>"$case_root/work/tutor.txt"
+  printf 'keep memo\n' >"$case_root/work/memo.txt"
+  rm -f "$case_root/tutor/$missing_rel"
+
+  run "$case_root/bin/vscode-tutor"
+  if [ "$status" -eq 1 ] &&
+    [ "$out" = "教材が見つかりません: $case_root/tutor/$missing_rel" ] &&
+    [ ! -e "$FAKE_ARGS_LOG" ] &&
+    [ -f "$case_root/work/.vscode/.vscode-tutor-work" ] &&
+    contains "$(cat "$case_root/work/tutor.txt")" "keep edit" &&
+    [ "$(cat "$case_root/work/memo.txt")" = "keep memo" ] &&
+    [ -f "$case_root/work/practice.js" ] &&
+    [ -f "$case_root/work/.vscode/settings.json" ] &&
+    [ -z "$(find "$case_root" -maxdepth 1 -name '.vscode-tutor-work.*')" ]; then
+    pass "管理下 work/ がある状態で tutor/$missing_rel が欠けていれば work/ を保持して終了する"
+  else
+    fail "管理下 work/ がある状態で tutor/$missing_rel が欠けていれば work/ を保持して終了する"
+  fi
+done
 
 # --- 未管理の work/ の保護 ---------------------------------------------------
 
