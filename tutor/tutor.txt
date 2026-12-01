@@ -39,6 +39,8 @@ Enter : Return（エンターキー）
 3. 続けて ⌥ + ← で、単語ごとに戻ってください。
 4. （応用）⌃ + ⌥ + → を押すと、`userProfileData` や `fetchCustomerAccountDetails`
    のようなキャメルケースの単語の途中でもピタッと止まれます！
+   （※Rectangle / Magnet などのウィンドウ整列アプリを使っている場合、
+     ウィンドウが移動・リサイズされることがあります。その場合はスキップして構いません）
 
 [練習]
 const userProfileData = fetchCustomerAccountDetails(activeUserId);
@@ -160,6 +162,25 @@ const target = 2; // スキップしたい
 const target = 3;
 // target (ここまで選ばない)
 
+【練習 4.3】ファイル内の同一単語を一括選択 (⌘ + ⇧ + L)
+
+同じ単語がたくさん登場するときは、⌘ + D を何度も押す代わりに ⌘ + ⇧ + L を使うと、
+ファイル内のすべての同一単語を1回でまとめて選択できます。
+
+1. 下のコードの1行目にある変数名（`const` の右側の単語）にカーソルを置きます。
+2. ⌘ + ⇧ + L を1回押します（コード内の同じ変数名 5箇所がすべて選択されます）。
+3. そのまま `final_score` と入力して、5箇所を一括で書き換えてください。
+4. 入力が終わったら Esc を押してマルチカーソルを解除します。
+   （※ファイル全体が対象になるため、他の箇所にも同じ単語があるとそこも選ばれます。
+     範囲を絞りたいときは ⌘ + D を使いましょう）
+
+[練習]
+const temp_score = 10;
+console.log(temp_score);
+const bonus = temp_score * 2;
+const total = temp_score + bonus;
+return temp_score;
+
 ---
 
 ### レッスン 5: 縦列マルチカーソル
@@ -236,7 +257,7 @@ function processData() {
 2. 【重要】入力が終わったら、必ず Esc を押してマルチカーソルを解除する！
    （※マルチカーソルのまま次の行削除を行うと、3行まとめて削除されてしまいます）
 3. `console.log(...)` の行にカーソルを移動し、⌘ + ⇧ + K でまるごと削除する。
-4. `// Step 1` と `// Step 2` の順序を ⌥ + ↑ で入れ替える。
+4. `// Step 1` の行で ⌥ + ↑（または `// Step 2` の行で ⌥ + ↓）を押し、順序を入れ替える。
 
 【目標の姿】
 function processData() {
